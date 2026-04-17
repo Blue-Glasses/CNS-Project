@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Experimental Cryptography Lab</title>
+    <style>
+        :root {
+            --bg-dark: #0a0a0a;
+            --bg-panel: #111111;
+            --primary: #f97316; /* Crypto Orange */
+            --primary-glow: rgba(249, 115, 22, 0.4);
+            --secondary: #a8a29e;
+            --text-main: #fafafa;
+            --terminal-bg: #000000;
+            --border: #27272a;
+        }
+
+        body { margin: 0; font-family: 'SF Mono', Consolas, monospace; background-color: var(--bg-dark); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 360px; background-color: var(--bg-panel); padding: 25px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .main-content { flex: 1; display: flex; flex-direction: column; padding: 35px; }
+
+        h2 { margin-top: 0; color: var(--text-main); font-weight: normal; font-size: 1.2rem; letter-spacing: 2px; text-transform: uppercase;}
+        h3 { color: var(--secondary); font-size: 0.85rem; border-bottom: 1px dashed var(--border); padding-bottom: 10px; margin-top: 30px; text-transform: uppercase;}
+        
+        .status-indicator { display: flex; align-items: center; gap: 8px; margin-bottom: 30px; font-size: 0.8rem; color: var(--primary); text-transform: uppercase; letter-spacing: 1px;}
+        .dot { height: 8px; width: 8px; background-color: var(--primary); border-radius: 50%; box-shadow: 0 0 10px var(--primary); }
+
+        .key-panel { background-color: var(--terminal-bg); padding: 12px; font-size: 0.8rem; margin-bottom: 15px; color: #fbbf24; word-break: break-all; border: 1px solid var(--border); }
+        .key-label { color: var(--secondary); font-size: 0.7rem; text-transform: uppercase; margin-bottom: 6px; display: block; letter-spacing: 1px;}
+
+        .ip-input { padding: 15px; margin-bottom: 20px; background: var(--terminal-bg); border: 1px solid var(--border); color: var(--primary); width: 100%; box-sizing: border-box; font-size: 1rem; font-family: inherit; }
+        .ip-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 10px var(--primary-glow); }
+
+        .drop-zone { flex: 1; border: 1px dashed #52525b; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: transparent; transition: all 0.2s ease; cursor: pointer; margin-bottom: 20px; max-height: 150px; }
+        .drop-zone:hover { border-color: var(--primary); background-color: rgba(249, 115, 22, 0.05); }
+        .drop-zone h1 { margin: 0 0 5px 0; font-size: 1rem; font-weight: normal; color: var(--text-main); text-transform: uppercase;}
+        .drop-zone p { color: var(--secondary); margin: 0; font-size: 0.8rem;}
+
+        button { background-color: transparent; color: var(--primary); border: 1px solid var(--primary); padding: 15px 24px; font-size: 0.9rem; cursor: pointer; transition: all 0.2s ease; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 2px; font-family: inherit;}
+        button:hover { background-color: var(--primary); color: #000; box-shadow: 0 0 15px var(--primary-glow); }
+        button:disabled { border-color: #3f3f46; color: #52525b; cursor: not-allowed; background: transparent; box-shadow: none;}
+
+        .progress-container { width: 100%; background-color: var(--border); margin-bottom: 25px; display: none; height: 2px; }
+        .progress-bar { height: 100%; background-color: var(--primary); width: 0%; transition: width 0.3s ease; box-shadow: 0 0 8px var(--primary);}
+
+        .terminal { flex: 1; background-color: var(--terminal-bg); padding: 20px; font-size: 0.8rem; overflow-y: auto; color: #a1a1aa; border: 1px solid var(--border); white-space: pre-wrap; line-height: 1.6;}
+        .term-sys { color: #52525b; }
+        .term-highlight { color: #e4e4e7;}
+        .term-success { color: #22c55e; }
+        .term-hex { color: #a855f7; }
+        .term-error { color: #ef4444; }
+        .term-ratchet { color: #f43f5e; font-weight: bold; } 
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <h2>Zero-Knowledge Node</h2>
+        <div class="status-indicator"><div class="dot"></div> Bridge Online</div>
+
+        <h3>Experimental Cipher Suite</h3>
+        <span class="key-label">Network Seed</span>
+        <div class="key-panel" id="ui-seed">Standby...</div>
+
+        <span class="key-label">FM-LWE Fibonacci State</span>
+        <div class="key-panel" id="ui-lwe">Pending Generation...</div>
+
+        <span class="key-label">Braid Group Commutator</span>
+        <div class="key-panel" id="ui-ecc">Pending Weave...</div>
+
+        <span class="key-label">Root Cellular Key</span>
+        <div class="key-panel" id="ui-master" style="color: #22c55e;">Standby...</div>
+    </div>
+
+    <div class="main-content">
+        <div class="drop-zone" id="drop-zone">
+            <h1>Select Target File</h1>
+            <p>Drag and drop payload here</p>
+            <input type="file" id="file-input" style="display: none;">
+            <p id="file-name" style="color: var(--primary); margin-top: 10px;"></p>
+        </div>
+
+        <input type="text" id="target-ip" class="ip-input" value="127.0.0.1" placeholder="Target IP Address (e.g., 192.168.1.5)">
+
+        <div class="progress-container" id="progress-container">
+            <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <button id="send-btn" disabled>INITIATE SECURE TRANSFER</button>
+
+        <h3 style="margin-top: 10px;">Cipher Execution Log</h3>
+        <div class="terminal" id="terminal">
+            <div class="term-sys">[SYSTEM] Cryptographic suite initialized. Waiting for payload.</div>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const fileNameDisp = document.getElementById('file-name');
+        const sendBtn = document.getElementById('send-btn');
+        const terminal = document.getElementById('terminal');
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('progress-bar');
+        const targetIpInput = document.getElementById('target-ip');
+        let selectedFile = null;
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = 'var(--primary)'; });
+        dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = '#52525b'; });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault(); dropZone.style.borderColor = '#52525b';
+            if(e.dataTransfer.files.length > 0) handleFileSelection(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', (e) => {
+            if(e.target.files.length > 0) handleFileSelection(e.target.files[0]);
+        });
+
+        function handleFileSelection(file) {
+            selectedFile = file;
+            fileNameDisp.textContent = `Payload locked: ${selectedFile.name}`;
+            sendBtn.disabled = false;
+            logToTerminal(`[PAYLOAD] Mounted: ${selectedFile.name}`, 'term-highlight');
+        }
+
+        function logToTerminal(text, className = '') {
+            const div = document.createElement('div');
+            div.className = className;
+            div.textContent = text;
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        function resetSidebar() {
+            document.getElementById('ui-seed').textContent = "Standby...";
+            document.getElementById('ui-lwe').textContent = "Pending Generation...";
+            document.getElementById('ui-ecc').textContent = "Pending Weave...";
+            document.getElementById('ui-master').textContent = "Standby...";
+        }
+
+        sendBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            sendBtn.disabled = true;
+            resetSidebar();
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '30%'; 
+            terminal.innerHTML = ''; 
+
+            const targetIp = targetIpInput.value.trim() || '127.0.0.1';
+            logToTerminal(`[NET] Engaging Target -> ${targetIp}:9999`, 'term-highlight');
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            formData.append('target_ip', targetIp);
+
+            try {
+                const response = await fetch('/transfer', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (response.ok) {
+                    progressBar.style.width = '100%';
+                    logToTerminal('[SYSTEM] Sequence Complete.\n', 'term-success');
+                    
+                    const logLines = data.logs.split('\n');
+                    logLines.forEach(line => {
+                        const cleanLine = line.replace(/\x1b\[[0-9;]*m/g, ''); 
+                        if(cleanLine.trim() !== '') {
+                            let cssClass = 'term-sys';
+                            if(cleanLine.includes('---')) cssClass = 'term-highlight';
+                            else if(cleanLine.includes('State') || cleanLine.includes('Knot') || cleanLine.includes('Seed Locked')) cssClass = 'term-hex';
+                            else if(cleanLine.includes('Root Cellular Key')) cssClass = 'term-success';
+                            else if(cleanLine.includes('[SUCCESS]')) cssClass = 'term-success';
+                            else if(cleanLine.includes('[*] Logistic Ratchet')) cssClass = 'term-ratchet'; 
+                            
+                            logToTerminal(cleanLine, cssClass);
+
+                            if(cleanLine.includes('Seed Locked')) document.getElementById('ui-seed').textContent = cleanLine.split(':').pop().trim();
+                            if(cleanLine.includes('FM-LWE Fibonacci Lattice State')) document.getElementById('ui-lwe').textContent = cleanLine.split(':').pop().trim();
+                            if(cleanLine.includes('Braid Group Commutator Knot')) document.getElementById('ui-ecc').textContent = cleanLine.split(':').pop().trim();
+                            if(cleanLine.includes('Root Cellular Key')) document.getElementById('ui-master').textContent = cleanLine.split(':').pop().trim();
+                        }
+                    });
+                } else {
+                    progressBar.style.background = '#ef4444';
+                    logToTerminal(`[CRITICAL] Transfer Failed: \n${data.logs}`, 'term-error');
+                }
+            } catch (error) {
+                progressBar.style.background = '#ef4444';
+                logToTerminal(`[CRITICAL] Engine disconnected. \nError: ${error.message}`, 'term-error');
+            } finally {
+                setTimeout(() => {
+                    sendBtn.disabled = false;
+                    progressBar.style.width = '0%';
+                    setTimeout(() => progressBar.style.background = 'var(--primary)', 500);
+                }, 1500);
+            }
+        });
+    </script>
+</body>
+</html>
